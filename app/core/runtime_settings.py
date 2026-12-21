@@ -40,7 +40,9 @@ EDITABLE_KEYS = (
     "anonymize_person",
     "person_anonymize_part",
     "person_blur_strength",
-    "person_head_ratio",            
+    "person_head_ratio",
+    "preserve_human_motion",
+    "preserve_dynamic_ratio",
     "anonymize_plate",
     "anonymize_text",              # 新增文本检测 # 开关
     "text_conf",                   # 新增文本检测 # 文字检测置信度
@@ -89,7 +91,9 @@ def _defaults() -> dict[str, Any]:
         "anonymize_person": bool(config.ANONYMIZE_PERSON),
         "person_anonymize_part": str(config.PERSON_ANONYMIZE_PART),
         "person_blur_strength": int(config.PERSON_BLUR_STRENGTH),
-        "person_head_ratio": float(config.PERSON_HEAD_RATIO),        
+        "person_head_ratio": float(config.PERSON_HEAD_RATIO),
+        "preserve_human_motion": bool(config.PRESERVE_HUMAN_MOTION),
+        "preserve_dynamic_ratio": float(config.PRESERVE_DYNAMIC_RATIO),
         "anonymize_plate": bool(config.ANONYMIZE_PLATE),
         "anonymize_text": bool(config.ANONYMIZE_TEXT),                     # 新增
         "text_conf": float(config.TEXT_CONF),                              # 新增
@@ -217,6 +221,18 @@ def _validate(patch: dict[str, Any]) -> dict[str, Any]:
         if not 0.10 <= v <= 0.80:
             raise SettingsValidationError("person_head_ratio 须在 0.10–0.80 之间")
         clean["person_head_ratio"] = v
+
+    if "preserve_human_motion" in patch:
+        clean["preserve_human_motion"] = bool(patch["preserve_human_motion"])
+
+    if "preserve_dynamic_ratio" in patch:
+        try:
+            v = float(patch["preserve_dynamic_ratio"])
+        except (TypeError, ValueError):
+            raise SettingsValidationError("preserve_dynamic_ratio 必须是数字")
+        if not 0.01 <= v <= 0.99:
+            raise SettingsValidationError("preserve_dynamic_ratio 须在 0.01–0.99 之间")
+        clean["preserve_dynamic_ratio"] = v
 
     if "anonymize_plate" in patch:
         clean["anonymize_plate"] = bool(patch["anonymize_plate"])
