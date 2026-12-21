@@ -26,6 +26,7 @@ from app.pipeline.segment import segment
 from app.pipeline.static_process import ( process_static, drop_static_frames, recover_static_frames, )
 from app.pipeline.anonymize import anonymize
 from app.pipeline.merge import merge
+from app.pipeline.preserve_dynamic import preserve_dynamic_video
 from app.ws.progress import manager
 
 from app.pipeline.task_control import (TaskControl,TaskStopped,TaskCancelled,)
@@ -1212,6 +1213,56 @@ class PipelineScheduler:
                     int(settings.get("small_video_min_duration", 300)),
                 )
 
+                await self.checkpoint(task_id)
+
+            # --------------------------------------------------
+            # 保留人脸/人体动态：匿名化后、最终合并前裁剪无动态冗余区间
+            # --------------------------------------------------
+            if bool(settings.get("preserve_human_motion", False)):
+                target_ratio = float(settings.get("preserve_dynamic_ratio", 0.60))
+                preserved = []
+                await self.transition_stage(task_id, task, db, "preserving_dynamic")
+                await manager.broadcast({
+                    "task_id": task_id,
+                    "status": "preserving_dynamic",
+                })
+                for idx, video_path in enumerate(anonymized):
+                    await self.checkpoint(task_id)
+                    preserved_path = WORKDIR / (
+                        f"{stem}_dynamic_{idx:04d}_{uuid.uuid4().hex[:8]}.mp4"
+                    )
+                    report = await asyncio.to_thread(
+                        preserve_dynamic_video,
+                        video_path,
+                        preserved_path,
+                        target_ratio,
+                        self.get_control(task_id).checkpoint,
+                    )
+                    if preserved_path.exists():
+                        preserved.append(preserved_path)
+                        logger.info(
+                            "动态保留完成：%s，动态 %.2f 秒，输出 %.2f 秒，动态比 %.2f%%，目标 %.2f%%",
+                            video_path.name,
+                            report["dynamic_duration"],
+                            report["output_duration"],
+                            report["ratio"] * 100,
+                            target_ratio * 100,
+                        )
+                        if not report["met"]:
+                            logger.warning(
+                                "原始动态时长不足以达到目标动态比：%s，实际 %.2f%%，目标 %.2f%%",
+                                video_path.name,
+                                report["ratio"] * 100,
+                                target_ratio * 100,
+                            )
+                    else:
+                        # 没有检测到人脸/人体：按已确认策略保留原视频，不输出空文件。
+                        preserved.append(video_path)
+                        logger.warning(
+                            "未检测到人脸或人体，保留原视频：%s",
+                            video_path.name,
+                        )
+                anonymized = preserved
                 await self.checkpoint(task_id)
 
             """
