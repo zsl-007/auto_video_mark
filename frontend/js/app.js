@@ -42,7 +42,7 @@
     
     const RUNNING_STATUSES = new Set([
       'prechecking', 'compressing', 'segmenting', 'static_processing', 'anonymizing', 'merging',
-      'stopping', 'cancelling', 'finalizing',
+      'stopping', 'cancelling', 'finalizing', 'preserving_dynamic',
     ]);
     const INPUT_FILE_STATUS = {
       unprocessed: { label: '未处理',   cls: 'pending'   },
