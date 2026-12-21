@@ -293,21 +293,59 @@ def _rename_output_files(
     只有实际产生多个独立输出文件时，
     才添加 _0001、_0002 等分段编号。
     """
-    capture_date = _get_capture_date(source)
-
+    # auto 命名：符合 ID-区域-点位-时长-分辨率-日期 结构时，
+    # 只替换时长字段；不符合结构时保留原始文件名。
+    original_stem = _get_original_stem(source)
+    fields = original_stem.split("-")
+    structured = (
+        len(fields) == 6
+        and fields[0]
+        and fields[1]
+        and fields[2]
+        and fields[3].isdigit()
+        and "x" in fields[4].lower()
+        and fields[5].isdigit()
+        and len(fields[5]) == 8
+    )
     multi_output = len(output_paths) > 1
+    if not structured:
+        preserved_paths = []
+        for index, output_path in enumerate(output_paths):
+            suffix = f"_{index + 1:04d}" if multi_output else ""
+            target = OUTPUT_DIR / f"{source.stem}{suffix}{output_path.suffix.lower()}"
+            if target.exists() and target.resolve() != output_path.resolve():
+                target = OUTPUT_DIR / f"{source.stem}{suffix}_{uuid.uuid4().hex[:6]}{output_path.suffix.lower()}"
+            if output_path.resolve() != target.resolve():
+                output_path.rename(target)
+            preserved_paths.append(target)
+        return preserved_paths
+
+    capture_date = fields[5]
 
     renamed_paths = []
 
     for index, output_path in enumerate(output_paths):
         segment_index = index + 1 if multi_output else None
 
+        info = _probe_video_metadata(output_path)
+        output_fields = list(fields)
+        if segment_index is not None:
+            output_fields[0] = f"{fields[0]}_{segment_index:04d}"
+        output_fields[3] = str(int(info["duration"] + 0.5))
+        filename = "-".join(output_fields)
+        target = OUTPUT_DIR / f"{filename}{output_path.suffix.lower()}"
+        if target.exists() and target.resolve() != output_path.resolve():
+            target = OUTPUT_DIR / f"{filename}-{uuid.uuid4().hex[:6]}{output_path.suffix.lower()}"
+
+        # structured filename is reconstructed with only its duration field changed.
+        """
         target = _build_output_filename(
             source=source,
             output_path=output_path,
             capture_date=capture_date,
             segment_index=segment_index,
         )
+        """
 
         if output_path.resolve() != target.resolve():
             output_path.rename(target)
