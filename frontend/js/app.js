@@ -18,6 +18,7 @@
       stopped: '已停止',
       cancelled: '已取消',
       finalizing: '生成最终输出',
+      preserving_dynamic: '保留人体动态',
     };
 
     const STATUS_PROGRESS = {
@@ -34,6 +35,7 @@
       stopping: 0,
       cancelling: 0,
       finalizing: 95,
+      preserving_dynamic: 85,
       stopped: 100,
       cancelled: 100,
     };
