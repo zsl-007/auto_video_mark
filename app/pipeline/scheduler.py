@@ -320,8 +320,6 @@ def _rename_output_files(
             preserved_paths.append(target)
         return preserved_paths
 
-    capture_date = fields[5]
-
     renamed_paths = []
 
     for index, output_path in enumerate(output_paths):
@@ -336,16 +334,6 @@ def _rename_output_files(
         target = OUTPUT_DIR / f"{filename}{output_path.suffix.lower()}"
         if target.exists() and target.resolve() != output_path.resolve():
             target = OUTPUT_DIR / f"{filename}-{uuid.uuid4().hex[:6]}{output_path.suffix.lower()}"
-
-        # structured filename is reconstructed with only its duration field changed.
-        """
-        target = _build_output_filename(
-            source=source,
-            output_path=output_path,
-            capture_date=capture_date,
-            segment_index=segment_index,
-        )
-        """
 
         if output_path.resolve() != target.resolve():
             output_path.rename(target)
