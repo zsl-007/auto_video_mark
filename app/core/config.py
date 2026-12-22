@@ -112,6 +112,7 @@ PERSON_DETECTOR_CONF = float(os.getenv("PERSON_DETECTOR_CONF", "0.35"))     # �
 # 保留人体动态
 PRESERVE_HUMAN_MOTION = os.getenv("PRESERVE_HUMAN_MOTION", "false").lower() == "true"
 PRESERVE_DYNAMIC_RATIO = float(os.getenv("PRESERVE_DYNAMIC_RATIO", "0.60"))
+PRESERVE_DYNAMIC_GAP_MERGE_THRESHOLD = float(os.getenv("PRESERVE_DYNAMIC_GAP_MERGE_THRESHOLD", "0.20"))
 
 # 人体匿名化增强
 PERSON_BLUR_STRENGTH = int(os.getenv("PERSON_BLUR_STRENGTH", "7"))  # 人体模糊强度 1~10
