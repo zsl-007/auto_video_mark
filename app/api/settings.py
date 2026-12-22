@@ -33,6 +33,7 @@ class SettingsPatch(BaseModel):
     person_head_ratio: float | None = Field(default=None, ge=0.10, le=0.80)
     preserve_human_motion: bool | None = None
     preserve_dynamic_ratio: float | None = Field(default=None, ge=0.01, le=0.99)
+    preserve_dynamic_gap_merge_threshold: float | None = Field(default=None, ge=0.0, le=10.0)
     anonymize_plate: bool | None = None
     anonymize_text: bool | None = None                                            # 新增
     text_conf: float | None = Field(default=None, ge=0.01, le=1.0)                # 新增
