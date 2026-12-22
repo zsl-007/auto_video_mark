@@ -1,6 +1,7 @@
 """保留人脸/人体动态片段，并按目标动态比例自适应保留上下文。"""
 from __future__ import annotations
 
+import csv
 import logging
 import subprocess
 from pathlib import Path
@@ -140,6 +141,23 @@ def preserve_dynamic_video(
     selected = _expand_intervals(intervals, duration, target_ratio)
     selected_duration = sum(end - start for start, end in selected)
     context_duration = max(0.0, selected_duration - dynamic_duration)
+
+    # 输出逐段时间轴，便于区分真实检测命中区间与为达到目标比例而扩展保留的区间。
+    timeline_path = output_path.with_name(f"{output_path.stem}_dynamic_timeline.csv")
+    timeline_path.parent.mkdir(parents=True, exist_ok=True)
+    with timeline_path.open("w", newline="", encoding="utf-8-sig") as timeline_file:
+        writer = csv.writer(timeline_file)
+        writer.writerow(["type", "index", "start_sec", "end_sec", "duration_sec", "gap_before_sec"])
+        previous_end = 0.0
+        for index, (start, end) in enumerate(intervals, 1):
+            writer.writerow(["detected", index, f"{start:.3f}", f"{end:.3f}", f"{end-start:.3f}", f"{max(0.0, start-previous_end):.3f}"])
+            previous_end = end
+        previous_end = 0.0
+        for index, (start, end) in enumerate(selected, 1):
+            writer.writerow(["selected", index, f"{start:.3f}", f"{end:.3f}", f"{end-start:.3f}", f"{max(0.0, start-previous_end):.3f}"])
+            previous_end = end
+    logger.info("[动态保留] 时间轴明细已写入：%s", timeline_path)
+
     logger.info(
         "[动态保留] 检测完成：%s；原始时长 %.2f 秒，动态区间 %d 个，动态有效时长 %.2f 秒，计划保留上下文 %.2f 秒，目标动态比 %.2f%%",
         input_path.name, duration, len(intervals), dynamic_duration,
