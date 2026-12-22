@@ -1246,6 +1246,7 @@ class PipelineScheduler:
             # --------------------------------------------------
             if bool(settings.get("preserve_human_motion", False)):
                 target_ratio = float(settings.get("preserve_dynamic_ratio", 0.60))
+                gap_merge_threshold = float(settings.get("preserve_dynamic_gap_merge_threshold", 0.20))
                 preserved = []
                 await self.transition_stage(task_id, task, db, "preserving_dynamic")
                 await manager.broadcast({
@@ -1262,6 +1263,7 @@ class PipelineScheduler:
                         video_path,
                         preserved_path,
                         target_ratio,
+                        gap_merge_threshold,
                         self.get_control(task_id).checkpoint,
                     )
                     if preserved_path.exists():
