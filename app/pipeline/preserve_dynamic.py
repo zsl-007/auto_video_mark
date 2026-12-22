@@ -24,6 +24,21 @@ def _merge_intervals(intervals: list[tuple[float, float]]) -> list[tuple[float, 
     return [(a, b) for a, b in merged]
 
 
+def _merge_short_gaps(
+    intervals: list[tuple[float, float]], max_gap: float
+) -> list[tuple[float, float]]:
+    """合并间隔不超过 max_gap 的检测区间；短间隔计入平滑后的动态有效时长。"""
+    if max_gap < 0:
+        raise ValueError("动态检测间隔合并阈值不能小于 0")
+    merged: list[list[float]] = []
+    for start, end in sorted(intervals):
+        if not merged or start - merged[-1][1] > max_gap:
+            merged.append([start, end])
+        else:
+            merged[-1][1] = max(merged[-1][1], end)
+    return [(start, end) for start, end in merged]
+
+
 def _expand_intervals(
     intervals: list[tuple[float, float]], duration: float, target_ratio: float
 ) -> list[tuple[float, float]]:
@@ -57,6 +72,7 @@ def preserve_dynamic_video(
     input_path: Path,
     output_path: Path,
     target_ratio: float,
+    gap_merge_threshold: float = 0.2,
     control_callback=None,
 ) -> dict:
     """逐帧检测人脸/人体；任一检测命中即计为动态有效帧。"""
@@ -120,10 +136,11 @@ def preserve_dynamic_video(
     if active_start is not None:
         intervals.append((active_start, frame_index / fps))
     duration = frame_index / fps if frame_index else duration
-    intervals = _merge_intervals(intervals)
-    dynamic_duration = sum(end - start for start, end in intervals)
+    detected_intervals = _merge_intervals(intervals)
+    smoothed_intervals = _merge_short_gaps(detected_intervals, float(gap_merge_threshold))
+    dynamic_duration = sum(end - start for start, end in smoothed_intervals)
 
-    if not intervals:
+    if not detected_intervals:
         logger.warning(
             "[动态保留] 未检测到人脸或人体，保留原视频：%s；原始时长 %.2f 秒，动态区间 0 个",
             input_path.name, duration,
@@ -138,7 +155,7 @@ def preserve_dynamic_video(
             "met": False,
         }
 
-    selected = _expand_intervals(intervals, duration, target_ratio)
+    selected = _expand_intervals(smoothed_intervals, duration, target_ratio)
     selected_duration = sum(end - start for start, end in selected)
     context_duration = max(0.0, selected_duration - dynamic_duration)
 
@@ -149,8 +166,12 @@ def preserve_dynamic_video(
         writer = csv.writer(timeline_file)
         writer.writerow(["type", "index", "start_sec", "end_sec", "duration_sec", "gap_before_sec"])
         previous_end = 0.0
-        for index, (start, end) in enumerate(intervals, 1):
+        for index, (start, end) in enumerate(detected_intervals, 1):
             writer.writerow(["detected", index, f"{start:.3f}", f"{end:.3f}", f"{end-start:.3f}", f"{max(0.0, start-previous_end):.3f}"])
+            previous_end = end
+        previous_end = 0.0
+        for index, (start, end) in enumerate(smoothed_intervals, 1):
+            writer.writerow(["smoothed", index, f"{start:.3f}", f"{end:.3f}", f"{end-start:.3f}", f"{max(0.0, start-previous_end):.3f}"])
             previous_end = end
         previous_end = 0.0
         for index, (start, end) in enumerate(selected, 1):
@@ -159,9 +180,9 @@ def preserve_dynamic_video(
     logger.info("[动态保留] 时间轴明细已写入：%s", timeline_path)
 
     logger.info(
-        "[动态保留] 检测完成：%s；原始时长 %.2f 秒，动态区间 %d 个，动态有效时长 %.2f 秒，计划保留上下文 %.2f 秒，目标动态比 %.2f%%",
-        input_path.name, duration, len(intervals), dynamic_duration,
-        context_duration, target_ratio * 100,
+        "[动态保留] 检测完成：%s；原始时长 %.2f 秒，原始检测区间 %d 个，短间隔合并后 %d 个（阈值 %.3f 秒），动态有效时长 %.2f 秒，计划保留上下文 %.2f 秒，目标动态比 %.2f%%",
+        input_path.name, duration, len(detected_intervals), len(smoothed_intervals),
+        float(gap_merge_threshold), dynamic_duration, context_duration, target_ratio * 100,
     )
     # 若动态本身不足目标，selected 会退化为全部动态片段，记录未达标但不丢弃动态。
     met = dynamic_duration / selected_duration > target_ratio
@@ -220,7 +241,9 @@ def preserve_dynamic_video(
         "dynamic_duration": dynamic_duration,
         "context_duration": actual_context_duration,
         "output_duration": output_duration,
-        "interval_count": len(intervals),
+        "interval_count": len(smoothed_intervals),
+        "detected_interval_count": len(detected_intervals),
+        "smoothed_interval_count": len(smoothed_intervals),
         "ratio": actual_ratio,
         "met": actual_ratio > target_ratio,
     }
