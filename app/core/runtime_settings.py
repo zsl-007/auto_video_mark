@@ -43,6 +43,7 @@ EDITABLE_KEYS = (
     "person_head_ratio",
     "preserve_human_motion",
     "preserve_dynamic_ratio",
+    "preserve_dynamic_gap_merge_threshold",
     "anonymize_plate",
     "anonymize_text",              # 新增文本检测 # 开关
     "text_conf",                   # 新增文本检测 # 文字检测置信度
@@ -94,6 +95,7 @@ def _defaults() -> dict[str, Any]:
         "person_head_ratio": float(config.PERSON_HEAD_RATIO),
         "preserve_human_motion": bool(config.PRESERVE_HUMAN_MOTION),
         "preserve_dynamic_ratio": float(config.PRESERVE_DYNAMIC_RATIO),
+        "preserve_dynamic_gap_merge_threshold": float(config.PRESERVE_DYNAMIC_GAP_MERGE_THRESHOLD),
         "anonymize_plate": bool(config.ANONYMIZE_PLATE),
         "anonymize_text": bool(config.ANONYMIZE_TEXT),                     # 新增
         "text_conf": float(config.TEXT_CONF),                              # 新增
@@ -233,6 +235,15 @@ def _validate(patch: dict[str, Any]) -> dict[str, Any]:
         if not 0.01 <= v <= 0.99:
             raise SettingsValidationError("preserve_dynamic_ratio 须在 0.01–0.99 之间")
         clean["preserve_dynamic_ratio"] = v
+
+    if "preserve_dynamic_gap_merge_threshold" in patch:
+        try:
+            v = float(patch["preserve_dynamic_gap_merge_threshold"])
+        except (TypeError, ValueError):
+            raise SettingsValidationError("preserve_dynamic_gap_merge_threshold 必须是数字")
+        if not 0.0 <= v <= 10.0:
+            raise SettingsValidationError("动态检测间隔合并阈值须在 0–10 秒之间")
+        clean["preserve_dynamic_gap_merge_threshold"] = v
 
     if "anonymize_plate" in patch:
         clean["anonymize_plate"] = bool(patch["anonymize_plate"])
