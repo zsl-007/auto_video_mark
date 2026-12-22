@@ -123,11 +123,28 @@ def preserve_dynamic_video(
     dynamic_duration = sum(end - start for start, end in intervals)
 
     if not intervals:
-        logger.warning("动态检测未发现人脸或人体，保留原视频：%s", input_path)
-        return {"dynamic_duration": 0.0, "output_duration": duration, "ratio": 0.0, "met": False}
+        logger.warning(
+            "[动态保留] 未检测到人脸或人体，保留原视频：%s；原始时长 %.2f 秒，动态区间 0 个",
+            input_path.name, duration,
+        )
+        return {
+            "input_duration": duration,
+            "dynamic_duration": 0.0,
+            "context_duration": 0.0,
+            "output_duration": duration,
+            "interval_count": 0,
+            "ratio": 0.0,
+            "met": False,
+        }
 
     selected = _expand_intervals(intervals, duration, target_ratio)
     selected_duration = sum(end - start for start, end in selected)
+    context_duration = max(0.0, selected_duration - dynamic_duration)
+    logger.info(
+        "[动态保留] 检测完成：%s；原始时长 %.2f 秒，动态区间 %d 个，动态有效时长 %.2f 秒，计划保留上下文 %.2f 秒，目标动态比 %.2f%%",
+        input_path.name, duration, len(intervals), dynamic_duration,
+        context_duration, target_ratio * 100,
+    )
     # 若动态本身不足目标，selected 会退化为全部动态片段，记录未达标但不丢弃动态。
     met = dynamic_duration / selected_duration > target_ratio
 
@@ -174,9 +191,18 @@ def preserve_dynamic_video(
     )
     output_duration = float(out_probe.stdout.strip())
     actual_ratio = dynamic_duration / output_duration if output_duration else 0.0
+    actual_context_duration = max(0.0, output_duration - dynamic_duration)
+    logger.info(
+        "[动态保留] 裁剪完成：%s；动态有效时长 %.2f 秒，实际保留上下文 %.2f 秒，最终输出 %.2f 秒，实际动态比 %.2f%%，目标 %.2f%%",
+        input_path.name, dynamic_duration, actual_context_duration,
+        output_duration, actual_ratio * 100, target_ratio * 100,
+    )
     return {
+        "input_duration": duration,
         "dynamic_duration": dynamic_duration,
+        "context_duration": actual_context_duration,
         "output_duration": output_duration,
+        "interval_count": len(intervals),
         "ratio": actual_ratio,
         "met": actual_ratio > target_ratio,
     }
