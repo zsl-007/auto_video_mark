@@ -539,14 +539,11 @@
       let progress = STATUS_PROGRESS[progressStage] ?? 0;
 
       // 匿名化阶段使用真实帧进度
-      if (
-        progressStage === 'anonymizing' &&
-        frameTotal > 0
-      ) {
-        progress = Math.min(
-          100,
-          Math.round(frameCurrent / frameTotal * 100)
-        );
+      if (progressStage === 'anonymizing' && frameTotal > 0) {
+        progress = Math.min(100, Math.round(frameCurrent / frameTotal * 100));
+      } else if (progressStage === 'preserving_dynamic' && frameTotal > 0) {
+        // 动态检测阶段位于整体进度 85%–94%，最终输出阶段从 95% 开始。
+        progress = 85 + Math.min(9, Math.round(frameCurrent / frameTotal * 9));
       }
 
 
