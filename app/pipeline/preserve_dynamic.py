@@ -10,7 +10,6 @@ from app.core import config
 from app.pipeline.blur.detectors import FaceDetectorHaar, FaceDetectorYOLO, PersonDetectorYOLO
 
 
-
 def _merge_intervals(intervals: list[tuple[float, float]]) -> list[tuple[float, float]]:
     merged: list[list[float]] = []
     for start, end in sorted(intervals):
@@ -128,7 +127,7 @@ def preserve_dynamic_video(
                 intervals.append((active_start, frame_index / fps))
                 active_start = None
             frame_index += 1
-            if progress_callback and (frame_index % 10 == 0 or frame_index >= total_frames):
+            if progress_callback and (frame_index % 10 == 0 or (total_frames > 0 and frame_index >= total_frames)):
                 progress_callback(frame_index, total_frames or frame_index)
     finally:
         cap.release()
