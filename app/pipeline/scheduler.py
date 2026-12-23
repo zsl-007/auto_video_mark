@@ -1253,11 +1253,54 @@ class PipelineScheduler:
                     "task_id": task_id,
                     "status": "preserving_dynamic",
                 })
+                dynamic_frame_totals = await asyncio.to_thread(
+                    lambda: [_get_video_frame_count(path) for path in anonymized]
+                )
+                dynamic_total_frames = sum(dynamic_frame_totals)
+                dynamic_completed_frames = 0
+                dynamic_progress_lock = threading.Lock()
+                dynamic_last_broadcast = [0.0]
+                dynamic_loop = asyncio.get_running_loop()
+
+                await manager.broadcast({
+                    "task_id": task_id,
+                    "event": "frame_progress",
+                    "stage": "preserving_dynamic",
+                    "frame_current": 0,
+                    "frame_total": dynamic_total_frames,
+                })
+
                 for idx, video_path in enumerate(anonymized):
                     await self.checkpoint(task_id)
                     preserved_path = WORKDIR / (
                         f"{stem}_dynamic_{idx:04d}_{uuid.uuid4().hex[:8]}.mp4"
                     )
+                    frame_offset = dynamic_completed_frames
+                    video_total_frames = dynamic_frame_totals[idx]
+
+                    def on_dynamic_progress(current, total):
+                        now = time.monotonic()
+                        with dynamic_progress_lock:
+                            current_total = dynamic_total_frames
+                            current_value = min(frame_offset + int(current), current_total)
+                            should_send = (
+                                now - dynamic_last_broadcast[0] >= 0.5
+                                or current_value >= current_total
+                            )
+                            if not should_send:
+                                return
+                            dynamic_last_broadcast[0] = now
+                        message = {
+                            "task_id": task_id,
+                            "event": "frame_progress",
+                            "stage": "preserving_dynamic",
+                            "frame_current": current_value,
+                            "frame_total": current_total,
+                        }
+                        dynamic_loop.call_soon_threadsafe(
+                            lambda: asyncio.create_task(manager.broadcast(message))
+                        )
+
                     report = await asyncio.to_thread(
                         preserve_dynamic_video,
                         video_path,
@@ -1265,7 +1308,9 @@ class PipelineScheduler:
                         target_ratio,
                         gap_merge_threshold,
                         self.get_control(task_id).checkpoint,
+                        on_dynamic_progress,
                     )
+                    dynamic_completed_frames += video_total_frames
                     if preserved_path.exists():
                         preserved.append(preserved_path)
                         logger.info(
