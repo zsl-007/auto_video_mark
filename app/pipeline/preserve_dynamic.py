@@ -1,8 +1,6 @@
 """保留人脸/人体动态片段，并按目标动态比例自适应保留上下文。"""
 from __future__ import annotations
 
-import csv
-import logging
 import subprocess
 from pathlib import Path
 
@@ -11,7 +9,6 @@ import cv2
 from app.core import config
 from app.pipeline.blur.detectors import FaceDetectorHaar, FaceDetectorYOLO, PersonDetectorYOLO
 
-logger = logging.getLogger(__name__)
 
 
 def _merge_intervals(intervals: list[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -74,6 +71,7 @@ def preserve_dynamic_video(
     target_ratio: float,
     gap_merge_threshold: float = 0.2,
     control_callback=None,
+    progress_callback=None,
 ) -> dict:
     """逐帧检测人脸/人体；任一检测命中即计为动态有效帧。"""
     target_ratio = float(target_ratio)
@@ -130,6 +128,8 @@ def preserve_dynamic_video(
                 intervals.append((active_start, frame_index / fps))
                 active_start = None
             frame_index += 1
+            if progress_callback and (frame_index % 10 == 0 or frame_index >= total_frames):
+                progress_callback(frame_index, total_frames or frame_index)
     finally:
         cap.release()
 
@@ -141,10 +141,6 @@ def preserve_dynamic_video(
     dynamic_duration = sum(end - start for start, end in smoothed_intervals)
 
     if not detected_intervals:
-        logger.warning(
-            "[动态保留] 未检测到人脸或人体，保留原视频：%s；原始时长 %.2f 秒，动态区间 0 个",
-            input_path.name, duration,
-        )
         return {
             "input_duration": duration,
             "dynamic_duration": 0.0,
@@ -159,31 +155,6 @@ def preserve_dynamic_video(
     selected_duration = sum(end - start for start, end in selected)
     context_duration = max(0.0, selected_duration - dynamic_duration)
 
-    # 输出逐段时间轴，便于区分真实检测命中区间与为达到目标比例而扩展保留的区间。
-    timeline_path = output_path.with_name(f"{output_path.stem}_dynamic_timeline.csv")
-    timeline_path.parent.mkdir(parents=True, exist_ok=True)
-    with timeline_path.open("w", newline="", encoding="utf-8-sig") as timeline_file:
-        writer = csv.writer(timeline_file)
-        writer.writerow(["type", "index", "start_sec", "end_sec", "duration_sec", "gap_before_sec"])
-        previous_end = 0.0
-        for index, (start, end) in enumerate(detected_intervals, 1):
-            writer.writerow(["detected", index, f"{start:.3f}", f"{end:.3f}", f"{end-start:.3f}", f"{max(0.0, start-previous_end):.3f}"])
-            previous_end = end
-        previous_end = 0.0
-        for index, (start, end) in enumerate(smoothed_intervals, 1):
-            writer.writerow(["smoothed", index, f"{start:.3f}", f"{end:.3f}", f"{end-start:.3f}", f"{max(0.0, start-previous_end):.3f}"])
-            previous_end = end
-        previous_end = 0.0
-        for index, (start, end) in enumerate(selected, 1):
-            writer.writerow(["selected", index, f"{start:.3f}", f"{end:.3f}", f"{end-start:.3f}", f"{max(0.0, start-previous_end):.3f}"])
-            previous_end = end
-    logger.info("[动态保留] 时间轴明细已写入：%s", timeline_path)
-
-    logger.info(
-        "[动态保留] 检测完成：%s；原始时长 %.2f 秒，原始检测区间 %d 个，短间隔合并后 %d 个（阈值 %.3f 秒），动态有效时长 %.2f 秒，计划保留上下文 %.2f 秒，目标动态比 %.2f%%",
-        input_path.name, duration, len(detected_intervals), len(smoothed_intervals),
-        float(gap_merge_threshold), dynamic_duration, context_duration, target_ratio * 100,
-    )
     # 若动态本身不足目标，selected 会退化为全部动态片段，记录未达标但不丢弃动态。
     met = dynamic_duration / selected_duration > target_ratio
 
@@ -231,11 +202,6 @@ def preserve_dynamic_video(
     output_duration = float(out_probe.stdout.strip())
     actual_ratio = dynamic_duration / output_duration if output_duration else 0.0
     actual_context_duration = max(0.0, output_duration - dynamic_duration)
-    logger.info(
-        "[动态保留] 裁剪完成：%s；动态有效时长 %.2f 秒，实际保留上下文 %.2f 秒，最终输出 %.2f 秒，实际动态比 %.2f%%，目标 %.2f%%",
-        input_path.name, dynamic_duration, actual_context_duration,
-        output_duration, actual_ratio * 100, target_ratio * 100,
-    )
     return {
         "input_duration": duration,
         "dynamic_duration": dynamic_duration,
